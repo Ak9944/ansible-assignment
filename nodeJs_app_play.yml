@@ -1,0 +1,64 @@
+---
+- name: Deploy Node.js app on Amazon Linux 2023 (Docker + Native Node.js)
+  hosts: all
+  become: yes
+
+  tasks:
+    # -----------------------------
+    # Install Node.js (Native mode)
+    # -----------------------------
+    - name: Install Node.js and npm
+      yum:
+        name:
+          - nodejs
+          - npm
+        state: present
+
+    - name: Copy Node.js app files
+      copy:
+        src: ./node-app/
+        dest: /opt/myapp/
+
+    - name: Install dependencies (npm install)
+      command: npm install
+      args:
+        chdir: /opt/myapp/
+
+    - name: Run Node.js app (native)
+      command: node index.js
+      args:
+        chdir: /opt/myapp/
+      async: 1000
+      poll: 0
+
+    # -----------------------------
+    # Install Docker (Container mode)
+    # -----------------------------
+    - name: Install Docker
+      yum:
+        name: docker
+        state: present
+
+    - name: Ensure Docker service is running
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add ec2-user to docker group
+      user:
+        name: ec2-user
+        groups: docker
+        append: yes
+
+    - name: Remove existing container if running
+      command: docker rm -f my-node-app
+      ignore_errors: yes
+
+    - name: Build Docker image
+      command: docker build -t my-node-app .
+      args:
+        chdir: /opt/myapp/
+
+    - name: Run Node.js container
+      command: docker run -d -p 8080:2000 --name my-node-app my-node-app
